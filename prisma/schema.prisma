@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+//////////////////////////
+// NUEVO: Enums
+//////////////////////////
+enum RouteStatus {
+  PENDING
+  COMPLETED
+}
+
+enum RouteFileType {
+  INVOICE   // factura de entrega
+  RECEIPT   // ticket gasolina/comida
+  OTHER
+}
+
+model Company {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  users     Employee[]
+  vehicles  Vehicle[]
+  routes    Route[]
+  createdAt DateTime   @default(now())
+}
+
+model Employee {
+  id          Int      @id @default(autoincrement())
+  name        String
+  surname     String
+  license     String            // tipos de carnet (p.e. "B,C+E")
+  notes       String?
+  email       String    @unique
+  password    String
+  role        String    @default("driver") // driver|admin
+  company     Company   @relation(fields: [companyId], references: [id])
+  companyId   Int
+  createdAt   DateTime  @default(now())
+}
+
+model Vehicle {
+  id        Int     @id @default(autoincrement())
+  model     String
+  plate     String
+  companyId Int
+  company   Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, plate])
+}
+
+model Route {
+  id          Int          @id @default(autoincrement())
+  code        String       @unique
+  driver      String
+  vehicle     String
+  start       DateTime
+  company     Company      @relation(fields: [companyId], references: [id])
+  companyId   Int
+  stops       Stop[]
+  createdAt   DateTime     @default(now())
+
+  //////////////////////////
+  // NUEVO:
+  //////////////////////////
+  status      RouteStatus  @default(PENDING)
+  completedAt DateTime?
+  notes       String?
+
+  // Ficheros asociados (facturas/tickets)
+  files       RouteFile[]
+
+  @@index([companyId, start])
+}
+
+model Stop {
+  id          Int      @id @default(autoincrement())
+  name        String
+  address     String
+  notes       String?
+  eta         DateTime?
+  delivered   Boolean  @default(false)
+  photo       String?
+  sign        String?
+  route       Route    @relation(fields: [routeId], references: [id])
+  routeId     Int
+
+  //////////////////////////
+  // NUEVO (opcional pero útil):
+  //////////////////////////
+  deliveredAt DateTime?
+
+  @@index([routeId])
+}
+
+//////////////////////////
+// NUEVO: Ficheros por ruta
+//////////////////////////
+model RouteFile {
+  id           Int            @id @default(autoincrement())
+  routeId      Int
+  type         RouteFileType  @default(RECEIPT)
+  originalName String
+  mimeType     String
+  size         Int
+  url          String
+  uploadedAt   DateTime       @default(now())
+
+  route        Route          @relation(fields: [routeId], references: [id])
+
+  @@index([routeId, type])
+}
